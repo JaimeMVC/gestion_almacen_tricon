@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../models/equipo.dart';
+import '../models/familia_material.dart';
+import '../services/supabase_service.dart';
 import '../models/material_item.dart';
 import '../models/stock_item.dart';
 import '../models/ubicacion.dart';
@@ -46,10 +48,29 @@ class _CargaMasivaScreenState extends State<CargaMasivaScreen> {
   }
 
   Future<void> _previsualizarMateriales() async {
+    if (cargando) return;
+    setState(() => previewMateriales = null);
     await _ejecutar(() async {
       final preview = await ExcelService.previsualizarMateriales();
       if (preview == null) return 'Operación cancelada';
-      setState(() => previewMateriales = preview);
+      final familias = await supabaseService.obtenerFamiliasMateriales();
+      await appState.cargarMaterialesDesdeSupabase();
+      final porNombre = {for (final f in familias.where((f) => f.activo)) FamiliaMaterial.normalizar(f.nombre): f};
+      final codigos = appState.materiales.map((m) => m.codigo.trim().toLowerCase()).toSet();
+      final validos = <MaterialItem>[];
+      final errores = List<String>.from(preview.errores);
+      for (final m in preview.registrosValidos) {
+        final f = porNombre[FamiliaMaterial.normalizar(m.familia)];
+        if (f == null) {
+          errores.add('${m.codigo}: familia inexistente o inactiva: ${m.familia}.');
+        } else if (codigos.contains(m.codigo.trim().toLowerCase())) {
+          errores.add('${m.codigo}: el material ya existe; se omite para no sobrescribirlo.');
+        } else {
+          validos.add(MaterialItem(codigo: m.codigo, nombre: m.nombre, familia: f.nombre, familiaId: f.id, observacion: m.observacion));
+        }
+      }
+      if (!mounted) return 'Archivo leído: ${preview.archivo}';
+      setState(() => previewMateriales = ImportPreview(archivo: preview.archivo, registrosValidos: validos, errores: errores));
       return 'Archivo leído: ${preview.archivo}';
     });
   }
@@ -64,10 +85,25 @@ class _CargaMasivaScreenState extends State<CargaMasivaScreen> {
   }
 
   Future<void> _previsualizarStock() async {
+    if (cargando) return;
+    setState(() => previewStock = null);
     await _ejecutar(() async {
       final preview = await ExcelService.previsualizarStock();
       if (preview == null) return 'Operación cancelada';
-      setState(() => previewStock = preview);
+      await appState.cargarMaterialesDesdeSupabase();
+      final porCodigo = {for (final m in appState.materiales) m.codigo.trim().toLowerCase(): m};
+      final validos = <StockItem>[];
+      final errores = List<String>.from(preview.errores);
+      for (final item in preview.registrosValidos) {
+        final material = porCodigo[item.material.codigo.trim().toLowerCase()];
+        if (material == null || FamiliaMaterial.normalizar(material.familia) != FamiliaMaterial.normalizar(item.material.familia)) {
+          errores.add('${item.material.codigo}: material inexistente o familia distinta del maestro.');
+        } else {
+          validos.add(StockItem(material: material, ubicacion: item.ubicacion, cantidad: item.cantidad));
+        }
+      }
+      if (!mounted) return 'Archivo leído: ${preview.archivo}';
+      setState(() => previewStock = ImportPreview(archivo: preview.archivo, registrosValidos: validos, errores: errores));
       return 'Archivo leído: ${preview.archivo}';
     });
   }
@@ -100,9 +136,17 @@ class _CargaMasivaScreenState extends State<CargaMasivaScreen> {
   Future<void> _confirmarMateriales() async {
     final preview = previewMateriales;
     if (preview == null) return;
-    appState.cargaMasivaMateriales(preview.registrosValidos);
-    setState(() => previewMateriales = null);
-    _mensaje('Materiales importados: ${preview.cantidadValida}');
+    if (cargando) return;
+    await _ejecutar(() async {
+      await supabaseService.importarMateriales(preview.registrosValidos);
+      if (mounted) setState(() => previewMateriales = null);
+      try {
+        await appState.cargarMaterialesDesdeSupabase();
+      } catch (e) {
+        return 'Materiales guardados: ${preview.cantidadValida}. No se pudo refrescar el maestro: $e';
+      }
+      return 'Materiales importados en Supabase: ${preview.cantidadValida}';
+    });
   }
 
   Future<void> _confirmarUbicaciones() async {
@@ -149,7 +193,7 @@ class _CargaMasivaScreenState extends State<CargaMasivaScreen> {
           ),
           _ImportCard<MaterialItem>(
             title: 'Materiales',
-            description: 'Columnas esperadas: codigo, descripcion, familia, observacion.',
+            description: 'Columnas: codigo, descripcion, familia, observacion. Solo altas nuevas con familias activas existentes. Los códigos existentes se omiten.',
             icon: Icons.inventory_2,
             preview: previewMateriales,
             onDownload: ExcelService.descargarPlantillaMateriales,
@@ -169,7 +213,7 @@ class _CargaMasivaScreenState extends State<CargaMasivaScreen> {
           ),
           _ImportCard<StockItem>(
             title: 'Stock inicial / recepción masiva',
-            description: 'Columnas esperadas: codigo, descripcion, familia, ubicacion, cantidad, observacion. Genera movimientos de INGRESO.',
+            description: 'Función local preexistente: no persiste el stock en Supabase. Solo admite materiales del maestro. Columnas: codigo, descripcion, familia, ubicacion, cantidad, observacion.',
             icon: Icons.warehouse,
             preview: previewStock,
             onDownload: ExcelService.descargarPlantillaStock,

@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/almacen.dart';
 import '../models/documento.dart';
 import '../models/equipo.dart';
+import '../models/familia_material.dart';
 import '../models/material_item.dart';
 import '../models/movimiento.dart';
 import '../models/proveedor.dart';
@@ -15,34 +16,71 @@ class SupabaseService {
   final SupabaseClient _client = Supabase.instance.client;
 
   Future<List<MaterialItem>> obtenerMateriales() async {
-    final response = await _client
-        .from('materiales')
-        .select()
-        .eq('activo', true)
-        .order('codigo');
+    final materiales = <MaterialItem>[];
+    const pagina = 500;
+    for (var inicio = 0; ; inicio += pagina) {
+      final response = await _client.from('materiales').select()
+          .eq('activo', true).order('codigo').range(inicio, inicio + pagina - 1);
+      materiales.addAll(response.map<MaterialItem>(MaterialItem.fromMap));
+      if (response.length < pagina) break;
+    }
+    return materiales;
+  }
 
-    return response.map<MaterialItem>((row) {
-      return MaterialItem(
-        id: row['id']?.toString() ?? '',
-        codigo: row['codigo'] ?? '',
-        nombre: row['nombre'] ?? '',
-        familia: row['familia'] ?? '',
-        observacion: row['observacion'] ?? '',
-      );
-    }).toList();
+  Future<List<FamiliaMaterial>> obtenerFamiliasMateriales() async {
+    final familias = <FamiliaMaterial>[];
+    const pagina = 500;
+    for (var inicio = 0; ; inicio += pagina) {
+      final rows = await _client.from('familias_materiales').select()
+          .order('nombre').order('id').range(inicio, inicio + pagina - 1);
+      familias.addAll(rows.map<FamiliaMaterial>(FamiliaMaterial.fromMap));
+      if (rows.length < pagina) break;
+    }
+    return familias;
+  }
+
+  Future<void> guardarFamiliaMaterial(FamiliaMaterial familia) async {
+    final datos = {
+      'nombre': familia.nombre,
+      'descripcion': familia.descripcion,
+      'activo': familia.activo,
+    };
+    if (familia.id.isEmpty) {
+      await _client.from('familias_materiales').insert(datos).select('id').single();
+    } else {
+      await _client.from('familias_materiales').update(datos)
+          .eq('id', familia.id).select('id').single();
+    }
+  }
+
+  Map<String, dynamic> _datosMaterial(MaterialItem material) {
+    if (material.familiaId.isEmpty) {
+      throw ArgumentError('Seleccione una familia registrada.');
+    }
+    return {
+      'codigo': material.codigo,
+      'nombre': material.nombre,
+      'familia': material.familia,
+      'familia_id': material.familiaId,
+      'observacion': material.observacion,
+      'activo': true,
+    };
   }
 
   Future<void> guardarMaterial(MaterialItem material) async {
-    await _client.from('materiales').upsert(
-      {
-        'codigo': material.codigo,
-        'nombre': material.nombre,
-        'familia': material.familia,
-        'observacion': material.observacion,
-        'activo': true,
-      },
-      onConflict: 'codigo',
-    );
+    final datos = _datosMaterial(material);
+    if (material.id.isEmpty) {
+      await _client.from('materiales').insert(datos).select('id').single();
+    } else {
+      await _client.from('materiales').update(datos)
+          .eq('id', material.id).select('id').single();
+    }
+  }
+
+  // Una sola petición: PostgreSQL inserta todo el lote o nada.
+  Future<void> importarMateriales(List<MaterialItem> materiales) async {
+    if (materiales.isEmpty) return;
+    await _client.from('materiales').insert(materiales.map(_datosMaterial).toList());
   }
 
   Future<List<Proyecto>> obtenerProyectos({bool incluirInactivos = true}) async {

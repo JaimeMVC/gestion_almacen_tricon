@@ -3,6 +3,7 @@ class MaterialItem {
   final String codigo;
   final String nombre;
   final String familia;
+  final String familiaId;
   final String observacion;
 
   const MaterialItem({
@@ -10,6 +11,7 @@ class MaterialItem {
     required this.codigo,
     required this.nombre,
     required this.familia,
+    this.familiaId = '',
     this.observacion = '',
   });
 
@@ -19,6 +21,7 @@ class MaterialItem {
       codigo: map['codigo']?.toString() ?? '',
       nombre: map['nombre']?.toString() ?? '',
       familia: map['familia']?.toString() ?? '',
+      familiaId: map['familia_id']?.toString() ?? '',
       observacion: map['observacion']?.toString() ?? '',
     );
   }

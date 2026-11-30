@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../models/equipo.dart';
+import '../services/activos_service.dart';
+import '../state/auth_state.dart';
+import '../models/perfil_usuario.dart';
+import 'gestion_activos_screen.dart';
 import '../state/app_state.dart';
 
 class EquiposScreen extends StatefulWidget {
@@ -17,9 +21,10 @@ class _EquiposScreenState extends State<EquiposScreen> {
 
   List<Equipo> get _filtrados {
     final texto = _busqueda.trim().toLowerCase();
+    final categoriaValida = _categorias.contains(_categoria);
     return appState.equipos.where((e) {
       if (!_mostrarInactivos && !e.activo) return false;
-      if (_categoria != null && e.categoria != _categoria) return false;
+      if (_categoria != null && categoriaValida && e.categoria != _categoria) return false;
       return texto.isEmpty ||
           e.codigo.toLowerCase().contains(texto) ||
           e.descripcion.toLowerCase().contains(texto) ||
@@ -40,10 +45,15 @@ class _EquiposScreenState extends State<EquiposScreen> {
   }
 
   Future<void> _formulario([Equipo? actual]) async {
+    if (!sessionState.puede(Permisos.gestionarMaestros)) return;
+    List<Map<String,dynamic>> categorias;
+    try { categorias = await ActivosService.listar('categorias_equipos', 'nombre'); }
+    catch(e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); return; }
+    if (!mounted) return;
     final resultado = await showDialog<Equipo>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _EquipoDialog(equipo: actual),
+      builder: (_) => _EquipoDialog(equipo: actual, categorias: categorias),
     );
 
     if (resultado == null || !mounted) return;
@@ -510,9 +520,16 @@ class _EquiposScreenState extends State<EquiposScreen> {
                         style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
                       ),
                       FilledButton.icon(
-                        onPressed: () => _formulario(),
+                        onPressed: sessionState.puede(Permisos.gestionarMaestros) ? () => _formulario() : null,
                         icon: const Icon(Icons.add),
                         label: const Text('Nuevo equipo'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GestionActivosScreen()));
+                          if (mounted) await appState.cargarEquiposDesdeSupabase();
+                        },
+                        icon: const Icon(Icons.assignment_ind), label: const Text('Asignaciones y personal'),
                       ),
                     ],
                   ),
@@ -537,7 +554,7 @@ class _EquiposScreenState extends State<EquiposScreen> {
                         width: veryCompact ? constraints.maxWidth - (horizontalPadding * 2) : 280,
                         child: DropdownButtonFormField<String?>(
                           isExpanded: true,
-                          value: _categoria,
+                          value: _categorias.contains(_categoria) ? _categoria : null,
                           decoration: const InputDecoration(
                             labelText: 'Categoría',
                             border: OutlineInputBorder(),
@@ -596,7 +613,8 @@ class _EquiposScreenState extends State<EquiposScreen> {
 }
 
 class _EquipoDialog extends StatefulWidget {
-  const _EquipoDialog({this.equipo});
+  const _EquipoDialog({this.equipo, required this.categorias});
+  final List<Map<String,dynamic>> categorias;
 
   final Equipo? equipo;
 
@@ -609,7 +627,9 @@ class _EquipoDialogState extends State<_EquipoDialog> {
   late final TextEditingController _codigo;
   late final TextEditingController _descripcion;
   late final TextEditingController _marca;
-  late final TextEditingController _categoria;
+  String? _categoriaId;
+  late String _tipo;
+  late final TextEditingController _modelo, _serie, _obs;
   late final TextEditingController _capacidad;
 
   @override
@@ -619,7 +639,12 @@ class _EquipoDialogState extends State<_EquipoDialog> {
     _codigo = TextEditingController(text: actual?.codigo ?? '');
     _descripcion = TextEditingController(text: actual?.descripcion ?? '');
     _marca = TextEditingController(text: actual?.marca ?? '');
-    _categoria = TextEditingController(text: actual?.categoria ?? '');
+    _categoriaId = actual?.categoriaId;
+    if (_categoriaId == '') _categoriaId = null;
+    _tipo = actual?.tipo ?? '';
+    _modelo = TextEditingController(text: actual?.modelo ?? '');
+    _serie = TextEditingController(text: actual?.numeroSerie ?? '');
+    _obs = TextEditingController(text: actual?.observaciones ?? '');
     _capacidad = TextEditingController(text: actual?.capacidad ?? '');
   }
 
@@ -628,7 +653,7 @@ class _EquipoDialogState extends State<_EquipoDialog> {
     _codigo.dispose();
     _descripcion.dispose();
     _marca.dispose();
-    _categoria.dispose();
+    _modelo.dispose(); _serie.dispose(); _obs.dispose();
     _capacidad.dispose();
     super.dispose();
   }
@@ -667,7 +692,9 @@ class _EquipoDialogState extends State<_EquipoDialog> {
         codigo: _codigo.text.trim(),
         descripcion: _descripcion.text.trim(),
         marca: _marca.text.trim(),
-        categoria: _categoria.text.trim(),
+        categoria: widget.categorias.firstWhere((c) => c['id'].toString() == _categoriaId)['nombre'].toString(),
+        categoriaId: _categoriaId!, tipo: _tipo, modelo: _modelo.text,
+        numeroSerie: _serie.text, observaciones: _obs.text,
         capacidad: _capacidad.text.trim(),
         activo: actual?.activo ?? true,
       ),
@@ -691,7 +718,22 @@ class _EquipoDialogState extends State<_EquipoDialog> {
                 _campo(_codigo, 'Código *', 200, requerido: true),
                 _campo(_descripcion, 'Descripción del activo *', 470, requerido: true),
                 _campo(_marca, 'Marca', 220),
-                _campo(_categoria, 'Categoría', 320),
+                SizedBox(width: 320, child: DropdownButtonFormField<String>(
+                  isExpanded: true, value: _categoriaId,
+                  decoration: const InputDecoration(labelText: 'Categoría *', border: OutlineInputBorder()),
+                  items: widget.categorias.where((c) => c['activo'] == true || c['id'].toString() == _categoriaId).map((c) => DropdownMenuItem(value: c['id'].toString(), child: Text(c['nombre'].toString(), overflow: TextOverflow.ellipsis))).toList(),
+                  onChanged: (v) => setState(() => _categoriaId = v),
+                  validator: (v) => v == null ? 'Seleccione una categoría' : null,
+                )),
+                SizedBox(width: 220, child: DropdownButtonFormField<String>(
+                  value: _tipo.isEmpty ? null : _tipo,
+                  decoration: const InputDecoration(labelText: 'Tipo *', border: OutlineInputBorder()),
+                  items: [if (_tipo == 'SIN_CLASIFICAR') const DropdownMenuItem(value: 'SIN_CLASIFICAR', child: Text('Sin clasificar')), const DropdownMenuItem(value: 'PESADO', child: Text('Pesado')), const DropdownMenuItem(value: 'MENOR', child: Text('Menor'))],
+                  onChanged: (v) => setState(() => _tipo = v ?? ''),
+                  validator: (v) => v == null || v == 'SIN_CLASIFICAR' ? 'Seleccione un tipo' : null,
+                )),
+                _campo(_modelo, 'Modelo', 220), _campo(_serie, 'Número de serie', 220),
+                _campo(_obs, 'Observaciones', 470),
                 _campo(_capacidad, 'Capacidad', 220),
               ],
             ),

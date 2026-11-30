@@ -6,6 +6,7 @@ class Equipo {
   final String categoria;
   final String capacidad;
   final bool activo;
+  final String tipo, categoriaId, modelo, numeroSerie, observaciones;
 
   const Equipo({
     this.id = '',
@@ -15,6 +16,8 @@ class Equipo {
     this.categoria = '',
     this.capacidad = '',
     this.activo = true,
+    this.tipo = 'SIN_CLASIFICAR', this.categoriaId = '', this.modelo = '',
+    this.numeroSerie = '', this.observaciones = '', 
   });
 
   factory Equipo.fromMap(Map<String, dynamic> map) => Equipo(
@@ -25,6 +28,11 @@ class Equipo {
         categoria: map['categoria']?.toString() ?? '',
         capacidad: map['capacidad']?.toString() ?? '',
         activo: map['activo'] as bool? ?? true,
+        tipo: map['tipo_equipo']?.toString() ?? 'SIN_CLASIFICAR',
+        categoriaId: map['categoria_id']?.toString() ?? '',
+        modelo: map['modelo']?.toString() ?? '',
+        numeroSerie: map['numero_serie']?.toString() ?? '',
+        observaciones: map['observaciones']?.toString() ?? '',
       );
 
   Map<String, dynamic> toMap() => {
@@ -34,6 +42,10 @@ class Equipo {
         'categoria': categoria.trim(),
         'capacidad': capacidad.trim(),
         'activo': activo,
+        'tipo_equipo': tipo,
+        'categoria_id': categoriaId.isEmpty ? null : categoriaId,
+        'modelo': modelo.trim(), 'numero_serie': numeroSerie.trim(),
+        'observaciones': observaciones.trim(),
       };
 
   String get etiqueta => '$codigo - $descripcion';

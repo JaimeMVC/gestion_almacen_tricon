@@ -7,6 +7,7 @@ import '../models/material_item.dart';
 import '../models/stock_item.dart';
 import '../models/ubicacion.dart';
 import '../services/excel_service.dart';
+import '../services/activos_service.dart';
 import '../state/app_state.dart';
 
 class CargaMasivaScreen extends StatefulWidget {
@@ -24,25 +25,30 @@ class _CargaMasivaScreenState extends State<CargaMasivaScreen> {
   ImportPreview<StockItem>? previewStock;
 
   Future<void> _previsualizarEquipos() async {
+    if (cargando) return;
+    setState(() => previewEquipos = null);
     await _ejecutar(() async {
       final preview = await ExcelService.previsualizarEquipos();
       if (preview == null) return 'Operación cancelada';
-
+      final categorias = await ActivosService.listar('categorias_equipos', 'nombre');
+      final porNombre = {for(final c in categorias.where((c) => c['activo']==true)) c['nombre'].toString().trim().toLowerCase():c};
+      await appState.cargarEquiposDesdeSupabase();
+      if (appState.errorEquipos != null) throw Exception(appState.errorEquipos);
       final existentes = appState.equipos.map((e) => e.codigo.trim().toLowerCase()).toSet();
-      final nuevos = preview.registrosValidos
-          .where((e) => !existentes.contains(e.codigo.trim().toLowerCase()))
-          .toList(growable: false);
-      final omitidos = preview.registrosValidos.length - nuevos.length;
+      final nuevos = <Equipo>[];
       final errores = List<String>.from(preview.errores);
-      if (omitidos > 0) {
-        errores.add('$omitidos equipo(s) ya existen en TRICON y serán omitidos.');
+      for(final e in preview.registrosValidos) {
+        final c = porNombre[e.categoria.trim().toLowerCase()];
+        if(existentes.contains(e.codigo.trim().toLowerCase())) {
+          errores.add('${e.codigo}: equipo existente, omitido.');
+        } else if(c==null) {
+          errores.add('${e.codigo}: categoría inexistente o inactiva: ${e.categoria}.');
+        } else {
+          nuevos.add(Equipo(codigo:e.codigo, descripcion:e.descripcion, marca:e.marca, categoria:c['nombre'].toString(), categoriaId:c['id'].toString(), capacidad:e.capacidad,tipo:e.tipo));
+        }
       }
-
-      setState(() => previewEquipos = ImportPreview(
-            archivo: preview.archivo,
-            registrosValidos: nuevos,
-            errores: errores,
-          ));
+      if (!mounted) return 'Archivo leído: ${preview.archivo}';
+      setState(() => previewEquipos = ImportPreview(archivo:preview.archivo, registrosValidos:nuevos, errores:errores));
       return 'Archivo leído: ${preview.archivo}';
     });
   }

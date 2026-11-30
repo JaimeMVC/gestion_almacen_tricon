@@ -32,6 +32,15 @@ class ImportPreview<T> {
 }
 
 class ExcelService {
+  static void exportarInventarioEquipos(List<List<String>> filas) {
+    final excel = Excel.createExcel();
+    final sheet = excel['Inventario equipos'];
+    excel.setDefaultSheet('Inventario equipos');
+    sheet.appendRow(['Código','Equipo','Tipo','Categoría','Estado','Responsable','Ubicación','Condición','Devolución prevista']);
+    for (final fila in filas) { sheet.appendRow(fila); }
+    _descargarExcel(excel, 'inventario_equipos_tricon.xlsx');
+  }
+
   static Future<ImportPreview<Equipo>?> previsualizarEquipos() async {
     final picked = await _seleccionarExcel();
     if (picked == null) return null;
@@ -67,6 +76,7 @@ class ExcelService {
     final marcaCol = col(['marca']);
     final categoriaCol = col(['categoria', 'categoría']);
     final capacidadCol = col(['capacidad']);
+    final tipoCol = col(['tipo', 'tipo equipo', 'tipo_equipo']);
 
     if (codigoCol == null || descripcionCol == null) {
       return ImportPreview(
@@ -90,6 +100,9 @@ class ExcelService {
       final marca = marcaCol == null ? '' : _cell(row, marcaCol);
       final categoria = categoriaCol == null ? '' : _cell(row, categoriaCol);
       final capacidad = capacidadCol == null ? '' : _cell(row, capacidadCol);
+      final tipoTexto = tipoCol == null ? '' : _cell(row, tipoCol).trim().toUpperCase();
+      final tipo = tipoTexto.isEmpty ? 'SIN_CLASIFICAR' : tipoTexto;
+
 
       if (codigo.isEmpty && descripcion.isEmpty && marca.isEmpty && categoria.isEmpty && capacidad.isEmpty) continue;
       if (codigo.isEmpty || descripcion.isEmpty) {
@@ -103,12 +116,17 @@ class ExcelService {
         continue;
       }
 
+      if (!['PESADO','MENOR','SIN_CLASIFICAR'].contains(tipo)) {
+        errores.add('Fila $fila: tipo inválido. Use PESADO o MENOR.');
+        continue;
+      }
       equipos.add(Equipo(
         codigo: codigo,
         descripcion: descripcion,
         marca: marca,
         categoria: categoria,
         capacidad: capacidad,
+        tipo: tipo,
       ));
     }
 
@@ -258,8 +276,8 @@ class ExcelService {
     final excel = Excel.createExcel();
     final sheet = excel['Equipos'];
     excel.setDefaultSheet('Equipos');
-    sheet.appendRow(['Codigo', 'Descripcion del activo', 'MARCA', 'Categoria', 'Capacidad']);
-    sheet.appendRow(['01-EX', 'Excavadora 336 DL', 'Caterpillar', 'Equipo Pesado', '']);
+    sheet.appendRow(['Codigo', 'Descripcion del activo', 'MARCA', 'Categoria', 'Capacidad', 'Tipo']);
+    sheet.appendRow(['01-EX', 'Excavadora 336 DL', 'Caterpillar', 'Equipo Pesado', '', 'PESADO']);
     _descargarExcel(excel, 'plantilla_equipos_tricon_wms.xlsx');
   }
 

@@ -212,22 +212,22 @@ class SupabaseService {
 
 
   Future<List<Equipo>> obtenerEquipos({bool soloActivos = false}) async {
-    var query = _client.from('equipos').select();
-    if (soloActivos) query = query.eq('activo', true);
-    final response = await query
-        .order('activo', ascending: false)
-        .order('codigo');
-    return response
-        .map<Equipo>((row) => Equipo.fromMap(Map<String, dynamic>.from(row)))
-        .toList();
+    final equipos = <Equipo>[];
+    for (var inicio = 0; ; inicio += 500) {
+      var query = _client.from('equipos').select();
+      if (soloActivos) query = query.eq('activo', true);
+      final rows = await query.order('activo', ascending: false).order('codigo').order('id').range(inicio, inicio + 499);
+      equipos.addAll(rows.map<Equipo>(Equipo.fromMap));
+      if (rows.length < 500) return equipos;
+    }
   }
 
   Future<void> guardarEquipo(Equipo equipo) async {
     final datos = equipo.toMap();
     if (equipo.id.isEmpty) {
-      await _client.from('equipos').insert(datos);
+      await _client.from('equipos').insert(datos).select('id').single();
     } else {
-      await _client.from('equipos').update(datos).eq('id', equipo.id);
+      await _client.from('equipos').update(datos).eq('id', equipo.id).select('id').single();
     }
   }
 
@@ -235,7 +235,7 @@ class SupabaseService {
     required String id,
     required bool activo,
   }) async {
-    await _client.from('equipos').update({'activo': activo}).eq('id', id);
+    await _client.from('equipos').update({'activo': activo}).eq('id', id).select('id').single();
   }
 
   Future<List<Proveedor>> obtenerProveedores({bool soloActivos = false}) async {

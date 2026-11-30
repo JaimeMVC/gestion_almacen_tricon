@@ -20,6 +20,8 @@ class OperacionRepository {
     DateTime? fechaCompra,
     String usuario = '',
     String observacion = '',
+    String? equipoProcedenciaId,
+    String entregadoPor = '',
   }) =>
       _service.registrarRecepcion(
         materialId: materialId,
@@ -35,6 +37,8 @@ class OperacionRepository {
         fechaCompra: fechaCompra,
         usuario: usuario,
         observacion: observacion,
+        equipoProcedenciaId: equipoProcedenciaId,
+        entregadoPor: entregadoPor,
       );
 
   Future<String> registrarTransferencia({

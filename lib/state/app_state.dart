@@ -632,6 +632,8 @@ class AppState extends ChangeNotifier {
     DateTime? fechaCompra,
     String usuario = '',
     String observacion = '',
+    String? equipoProcedenciaId,
+    String entregadoPor = '',
   }) async {
     if (material.id.isEmpty) {
       throw StateError('El material no tiene un ID válido de Supabase.');
@@ -659,6 +661,8 @@ class AppState extends ChangeNotifier {
         fechaCompra: fechaCompra,
         usuario: usuario,
         observacion: observacion,
+        equipoProcedenciaId: equipoProcedenciaId,
+        entregadoPor: entregadoPor,
       );
       await cargarStockDesdeSupabase();
     } catch (error) {

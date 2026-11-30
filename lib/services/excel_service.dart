@@ -336,7 +336,8 @@ class ExcelService {
       'cantidad', 'almacen_origen', 'ubicacion_origen', 'almacen_destino',
       'ubicacion_destino', 'proveedor', 'region', 'pais', 'costo_unitario',
       'moneda', 'valor_total', 'orden_compra', 'factura', 'fecha_compra',
-      'destino_proyecto', 'responsable', 'remito', 'observacion'
+      'destino_proyecto', 'responsable', 'remito', 'observacion',
+      'equipo_procedencia_codigo', 'equipo_procedencia_descripcion', 'entregado_por'
     ]);
 
     for (final m in movimientos) {
@@ -347,7 +348,8 @@ class ExcelService {
         m.regionNombre, m.regionPais, m.costoUnitario, m.moneda, m.valorTotal,
         m.ordenCompra, m.factura,
         m.fechaCompra == null ? '' : _fecha(m.fechaCompra!),
-        m.destinoExterno, m.usuario, m.remitoNumero, m.observacion
+        m.destinoExterno, m.usuario, m.remitoNumero, m.observacion,
+        m.equipoProcedenciaCodigo, m.equipoProcedenciaDescripcion, m.entregadoPor
       ]);
     }
 

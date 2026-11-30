@@ -6,6 +6,7 @@ import '../pdf/documento_pdf.dart';
 import 'package:flutter/material.dart';
 
 import '../models/almacen.dart';
+import '../models/equipo.dart';
 import '../models/material_item.dart';
 import '../models/proveedor.dart';
 import '../models/region_compra.dart';
@@ -50,6 +51,8 @@ class _IngresoMaterialScreenState extends State<IngresoMaterialScreen> {
   final _factura = TextEditingController();
   final _usuario = TextEditingController(text: 'Ivan');
   final _observacion = TextEditingController();
+  final _entregadoPor = TextEditingController();
+  String? _equipoProcedenciaId;
 
   String _moneda = 'ARS';
   static const _monedas = ['ARS', 'BRL', 'USD', 'BOB', 'EUR'];
@@ -58,6 +61,7 @@ class _IngresoMaterialScreenState extends State<IngresoMaterialScreen> {
   void initState() {
     super.initState();
     Future.microtask(appState.cargarDatosRecepcionDesdeSupabase);
+    Future.microtask(appState.cargarEquiposDesdeSupabase);
   }
 
   @override
@@ -69,6 +73,7 @@ class _IngresoMaterialScreenState extends State<IngresoMaterialScreen> {
     _factura.dispose();
     _usuario.dispose();
     _observacion.dispose();
+    _entregadoPor.dispose();
     super.dispose();
   }
 
@@ -199,13 +204,15 @@ class _IngresoMaterialScreenState extends State<IngresoMaterialScreen> {
         'fecha_compra': _fechaCompra?.toIso8601String().split('T').first,
         'usuario': _usuario.text, 'observacion': _observacion.text,
         'destino': _destinoTransito.text.trim(),
+        'equipo_procedencia_id': _equipoProcedenciaId,
+        'entregado_por': _entregadoPor.text.trim(),
       };
       _solicitudTransito = _nuevoId();
     }
     setState(() => _procesandoTransito = true);
     String? remito;
     try {
-      final resultado = await Supabase.instance.client.rpc('registrar_transito_directo', params: {
+      final resultado = await Supabase.instance.client.rpc('registrar_transito_con_procedencia', params: {
         'p_id': _solicitudTransito, 'p_datos': _datosPendientes,
       });
       remito = resultado.toString();
@@ -225,6 +232,7 @@ class _IngresoMaterialScreenState extends State<IngresoMaterialScreen> {
       _datosPendientes = null; _solicitudTransito = null;
       _transito = false; _material = null; _proveedor = null; _region = null; _fechaCompra = null;
       _cantidad.clear(); _costo.text = '0'; _ordenCompra.clear(); _factura.clear(); _observacion.clear(); _destinoTransito.clear();
+      _equipoProcedenciaId = null; _entregadoPor.clear();
     });
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Recepción y despacho registrados. Remito emitido.')));
     if (!sessionState.puede('imprimir_remitos')) return;
@@ -263,6 +271,8 @@ class _IngresoMaterialScreenState extends State<IngresoMaterialScreen> {
         fechaCompra: _fechaCompra,
         usuario: _usuario.text,
         observacion: _observacion.text,
+        equipoProcedenciaId: _equipoProcedenciaId,
+        entregadoPor: _entregadoPor.text,
       );
 
       if (!mounted) return;
@@ -280,7 +290,9 @@ class _IngresoMaterialScreenState extends State<IngresoMaterialScreen> {
         _proveedor = null;
         _region = null;
         _fechaCompra = null;
+        _equipoProcedenciaId = null;
       });
+      _entregadoPor.clear();
       _cantidad.clear();
       _costo.text = '0';
       _ordenCompra.clear();
@@ -304,6 +316,9 @@ class _IngresoMaterialScreenState extends State<IngresoMaterialScreen> {
       builder: (context, _) {
         final almacenes = appState.almacenesActivos;
         final ubicaciones = _ubicacionesDisponibles();
+        final equipos = appState.errorEquipos == null ? appState.equiposActivos : const <Equipo>[];
+        final equipoValido = equipos.any((e) => e.id == _equipoProcedenciaId);
+        final bloquearOrigen = appState.registrandoRecepcion || _procesandoTransito || _datosPendientes != null;
 
         return Padding(
           padding: const EdgeInsets.all(24),
@@ -660,11 +675,45 @@ class _IngresoMaterialScreenState extends State<IngresoMaterialScreen> {
                                 ),
                               ),
                               _campo(
+                                width: 390,
+                                child: DropdownButtonFormField<String>(
+                                  key: ValueKey('procedencia-${equipoValido ? _equipoProcedenciaId : ''}'),
+                                  initialValue: equipoValido ? _equipoProcedenciaId : '',
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Equipo de procedencia (opcional)',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: [
+                                    const DropdownMenuItem<String>(value: '', child: Text('Sin equipo asociado')),
+                                    ...equipos.map((e) => DropdownMenuItem<String>(value: e.id, child: Text(e.etiqueta, overflow: TextOverflow.ellipsis))),
+                                  ],
+                                  onChanged: bloquearOrigen || appState.cargandoEquipos ? null : (id) => setState(() => _equipoProcedenciaId = id == null || id.isEmpty ? null : id),
+                                  validator: (_) => _equipoProcedenciaId != null && !equipoValido ? 'Equipo no disponible. Seleccione otro o quite la selección.' : null,
+                                ),
+                              ),
+                              if (appState.cargandoEquipos) const Text('Cargando equipos...'),
+                              if (appState.errorEquipos != null)
+                                TextButton.icon(onPressed: bloquearOrigen ? null : appState.cargarEquiposDesdeSupabase, icon: const Icon(Icons.refresh), label: const Text('No se pudieron cargar equipos. Reintentar')),
+                              _campo(
+                                width: 260,
+                                child: TextFormField(
+                                  controller: _entregadoPor,
+                                  enabled: !bloquearOrigen,
+                                  maxLength: 200,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Entregado por (opcional)',
+                                    border: OutlineInputBorder(),
+                                    prefixIcon: Icon(Icons.person_outline),
+                                  ),
+                                ),
+                              ),
+                              _campo(
                                 width: 260,
                                 child: TextFormField(
                                   controller: _usuario,
                                   decoration: const InputDecoration(
-                                    labelText: 'Responsable',
+                                    labelText: 'Responsable de recepción',
                                     border: OutlineInputBorder(),
                                     prefixIcon: Icon(Icons.person),
                                   ),

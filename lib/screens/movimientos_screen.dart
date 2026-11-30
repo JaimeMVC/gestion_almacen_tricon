@@ -344,6 +344,8 @@ class _MovimientosScreenState extends State<MovimientosScreen> {
                                       DataColumn(label: Text('Costo')),
                                       DataColumn(label: Text('Destino / Proyecto')),
                                       DataColumn(label: Text('Responsable')),
+                                      DataColumn(label: Text('Equipo de procedencia')),
+                                      DataColumn(label: Text('Entregado por')),
                                       DataColumn(label: Text('Remito')),
                                     ],
                                     rows: filtrados.map((m) => DataRow(
@@ -366,6 +368,8 @@ class _MovimientosScreenState extends State<MovimientosScreen> {
                                         DataCell(Text('${m.moneda} ${m.costoUnitario}')),
                                         DataCell(Text(m.destinoExterno.isEmpty ? '-' : m.destinoExterno)),
                                         DataCell(Text(m.usuario.isEmpty ? '-' : m.usuario)),
+                                        DataCell(Text(m.equipoProcedenciaEtiqueta.isEmpty ? '-' : m.equipoProcedenciaEtiqueta)),
+                                        DataCell(Text(m.entregadoPor.isEmpty ? '-' : m.entregadoPor)),
                                         DataCell(Text(m.remitoNumero.isEmpty ? '-' : m.remitoNumero)),
                                       ],
                                     )).toList(),

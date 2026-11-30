@@ -35,6 +35,10 @@ class Movimiento {
   final String equipoId;
   final String equipoCodigo;
   final String equipoDescripcion;
+  final String equipoProcedenciaId;
+  final String equipoProcedenciaCodigo;
+  final String equipoProcedenciaDescripcion;
+  final String entregadoPor;
 
   const Movimiento({
     this.id = '',
@@ -73,6 +77,10 @@ class Movimiento {
     this.equipoId = '',
     this.equipoCodigo = '',
     this.equipoDescripcion = '',
+    this.equipoProcedenciaId = '',
+    this.equipoProcedenciaCodigo = '',
+    this.equipoProcedenciaDescripcion = '',
+    this.entregadoPor = '',
   });
 
   factory Movimiento.fromMap(Map<String, dynamic> map) {
@@ -118,6 +126,10 @@ class Movimiento {
       equipoId: map['equipo_id']?.toString() ?? '',
       equipoCodigo: map['equipo_codigo']?.toString() ?? '',
       equipoDescripcion: map['equipo_descripcion']?.toString() ?? '',
+      equipoProcedenciaId: map['equipo_procedencia_id']?.toString() ?? '',
+      equipoProcedenciaCodigo: map['equipo_procedencia_codigo']?.toString() ?? '',
+      equipoProcedenciaDescripcion: map['equipo_procedencia_descripcion']?.toString() ?? '',
+      entregadoPor: map['entregado_por']?.toString() ?? '',
     );
   }
 
@@ -126,6 +138,8 @@ class Movimiento {
 
   String get ubicacionPrincipal =>
       ubicacionOrigen.isNotEmpty ? ubicacionOrigen : ubicacionDestino;
+
+  String get equipoProcedenciaEtiqueta => [equipoProcedenciaCodigo, equipoProcedenciaDescripcion].where((s) => s.isNotEmpty).join(' - ');
 
   String get equipoEtiqueta => equipoCodigo.isEmpty
       ? ''

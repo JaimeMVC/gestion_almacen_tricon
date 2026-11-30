@@ -312,9 +312,11 @@ class SupabaseService {
     DateTime? fechaCompra,
     String usuario = '',
     String observacion = '',
+    String? equipoProcedenciaId,
+    String entregadoPor = '',
   }) async {
     final response = await _client.rpc(
-      'registrar_recepcion',
+      'registrar_recepcion_con_procedencia',
       params: {
         'p_material_id': materialId,
         'p_almacen_id': almacenId,
@@ -329,6 +331,8 @@ class SupabaseService {
         'p_fecha_compra': fechaCompra?.toIso8601String().split('T').first,
         'p_usuario': usuario.trim(),
         'p_observacion': observacion.trim(),
+        'p_equipo_procedencia_id': equipoProcedenciaId,
+        'p_entregado_por': entregadoPor.trim(),
       },
     );
     return response?.toString() ?? '';
@@ -420,7 +424,7 @@ class SupabaseService {
     if (pagina < 0 || tamanoPagina < 1) {
       throw ArgumentError('Página o tamaño de página inválidos');
     }
-    var consulta = _client.from('vista_movimientos_detallados')
+    var consulta = _client.from('vista_movimientos_con_procedencia')
         .select('*');
     if (almacenId.isNotEmpty) {
       consulta = consulta.or('almacen_origen_id.eq.$almacenId,almacen_destino_id.eq.$almacenId');
@@ -448,6 +452,9 @@ class SupabaseService {
         'orden_compra.ilike.$patron',
         'destino_externo.ilike.$patron',
         'observacion.ilike.$patron',
+        'equipo_procedencia_codigo.ilike.$patron',
+        'equipo_procedencia_descripcion.ilike.$patron',
+        'entregado_por.ilike.$patron',
       ].join(','));
     }
     final desdeFila = pagina * tamanoPagina;
@@ -467,7 +474,7 @@ class SupabaseService {
 
   Future<List<Movimiento>> obtenerMovimientos() async {
     final response = await _client
-        .from('vista_movimientos_detallados')
+        .from('vista_movimientos_con_procedencia')
         .select()
         .order('fecha', ascending: false);
 
